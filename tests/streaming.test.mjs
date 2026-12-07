@@ -529,7 +529,7 @@ test('all ten third-party adapters build deterministic HTTPS movie and TV URLs f
 test('third-party adapter generation is separate from authorization and never enables a provider', () => {
   const { M } = loadMovees({ config: cfg(), files: ['core', 'api', 'playback'] });
   assert.equal(M.playback.PROVIDERS.every((p) => p.verification === 'unverified' && p.status === 'disabled'), true);
-  assert.deepEqual(M.playback.available(), []);
+  assert.deepEqual(plain(M.playback.available()), []);
   assert.equal(M.playback.movieUrl('playimdb', '603'), '', 'no undocumented PlayIMDb URL is fabricated');
   assert.equal(M.playback.tvUrl('unknown', '1396', 1, 1), '');
 });
