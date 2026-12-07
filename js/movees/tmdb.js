@@ -140,6 +140,8 @@
       if (/^\d{4}$/.test(o.year || '')) params[type === 'movie' ? 'primary_release_year' : 'first_air_date_year'] = o.year;
       if (type === 'tv' && /^\d{1,6}$/.test(o.network || '')) params.with_networks = o.network;
       if (type === 'tv' && /^[0-5]$/.test(o.status || '')) params.with_status = o.status;
+      // Streaming service filter (TMDB/JustWatch provider ids, '|' = any of), for the configured region.
+      if (/^\d{1,6}(\|\d{1,6}){0,5}$/.test(o.provider || '')) { params.with_watch_providers = o.provider; params.watch_region = String(cfg().region || 'US').toUpperCase(); }
       // Rating sorts need a vote floor or obscure one-vote titles dominate.
       if (o.sort === 'rating' || o.minRating) params['vote_count.gte'] = 200;
       if (o.sort === 'newest') {
@@ -149,7 +151,7 @@
       return page(type, '/discover/' + type, params);
     },
     // movie | tv | all | person  (GET /trending/{type}/week)
-    trending: function (type, pageNo) { return page(type, '/trending/' + type + '/week', { page: Math.max(1, Math.min(500, pageNo || 1)) }); },
+    trending: function (type, pageNo, win) { return page(type, '/trending/' + type + '/' + (win === 'day' ? 'day' : 'week'), { page: Math.max(1, Math.min(500, pageNo || 1)) }); },
     // GET /movie/popular, /tv/popular, /movie/top_rated
     popular: function (type, pageNo) { return page(type, '/' + type + '/popular', { page: pageNo || 1 }); },
     topRated: function (pageNo) { return page('movie', '/movie/top_rated', { page: pageNo || 1 }); },

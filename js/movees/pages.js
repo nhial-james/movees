@@ -12,6 +12,15 @@
   var PLURAL = { review: 'Reviews', movie: 'Movies', tv: 'TV shows', anime: 'Anime', manga: 'Manga', person: 'People' };
   // Well-known TMDB network ids (https://www.themoviedb.org/network/<id>) offered as a TV filter.
   var NETWORKS = [['213', 'Netflix'], ['49', 'HBO'], ['2739', 'Disney+'], ['1024', 'Prime Video'], ['2552', 'Apple TV+'], ['453', 'Hulu'], ['4', 'BBC One'], ['6', 'NBC'], ['16', 'CBS'], ['2', 'ABC']];
+  // Streaming services offered as "Pick a service" on the home page and as a filter on Movies/TV (TMDB/JustWatch provider ids, per region).
+  var SERVICES = {
+    US: [['8', 'Netflix'], ['9', 'Prime Video'], ['337', 'Disney+'], ['1899', 'HBO Max'], ['350', 'Apple TV+'], ['15', 'Hulu'], ['2303|2616|531', 'Paramount+'], ['386', 'Peacock'], ['283', 'Crunchyroll'], ['73', 'Tubi']],
+    KE: [['8', 'Netflix'], ['119', 'Prime Video'], ['283', 'Crunchyroll'], ['704', 'IROKOTV'], ['232', 'Zee5'], ['538', 'Plex']]
+  };
+  function services() {
+    var r = String(((M.config && M.config.tmdb) || {}).region || 'US').toUpperCase();
+    return SERVICES[r] || SERVICES.US;
+  }
   var STATUSES = [['0', 'Returning series'], ['3', 'Ended'], ['4', 'Canceled'], ['2', 'In production'], ['1', 'Planned'], ['5', 'Pilot']];
   function inList(list, v) { return list.some(function (x) { return x[0] === v; }); }
 
@@ -65,11 +74,12 @@
         sort: (SORTS[type] || []).some(function (s) { return s[0] === p.sort; }) ? p.sort : '',
         year: (type === 'movie' || type === 'tv') && /^[0-9]{4}$/.test(p.year || '') && p.year >= '1880' && p.year <= '2100' ? p.year : '',
         network: type === 'tv' && inList(NETWORKS, p.network) ? p.network : '',
-        status: type === 'tv' && inList(STATUSES, p.status) ? p.status : ''
+        status: type === 'tv' && inList(STATUSES, p.status) ? p.status : '',
+        provider: (type === 'movie' || type === 'tv') && inList(services(), p.provider) ? p.provider : ''
       };
     }
     function writeUrl(push) {
-      var o = { q: st.q, genre: st.genre, rating: st.rating, sort: st.sort, year: st.year, network: st.network, status: st.status };
+      var o = { q: st.q, genre: st.genre, rating: st.rating, sort: st.sort, year: st.year, network: st.network, status: st.status, provider: st.provider };
       if (!lock && (st.type !== defaultType || mode === 'browse' || mode === 'search')) o.type = st.type === defaultType && mode !== 'search' ? '' : st.type;
       if (!lock && st.type === 'all') o.type = '';
       M.writeParams(o, push);
@@ -113,6 +123,7 @@
       st.year = (st.type === 'movie' || st.type === 'tv') && /^[0-9]{4}$/.test(y) ? y : '';
       st.network = st.type === 'tv' && f.network ? f.network.value : '';
       st.status = st.type === 'tv' && f.status ? f.status.value : '';
+      if (st.type !== 'movie' && st.type !== 'tv') st.provider = '';
     }
 
     function setMore(show_, loader) {
@@ -125,11 +136,21 @@
       var my = ++token;
       page = 1; grid = null; M.clear(more); count.textContent = '';
       if (st.type === 'all') return runAll(my);
+      // Active streaming-service filter (from "Pick a service"): say so, with a way out.
+      var pnote = root.querySelector('[data-movees-provider]');
+      if (!pnote) { pnote = h('div', { 'data-movees-provider': '' }); results.parentNode.insertBefore(pnote, results); }
+      M.clear(pnote);
+      var sv = services().filter(function (x) { return x[0] === st.provider; })[0];
+      if (sv) {
+        pnote.appendChild(h('div', { class: 'mv-chips margin-bottom margin-small' }, [
+          h('span', { class: 'mv-chip', text: 'Streaming on ' + sv[1] }),
+          h('a', { href: '#', class: 'text-color-gold text-size-small', style: 'align-self:center', text: 'Show all ×', onclick: function (e) { e.preventDefault(); st.provider = ''; writeUrl(true); run(); } })]));
+      }
       ui.state(results, 'loading', 'Loading…');
       loadPage(my);
     }
     function loadPage(my) {
-      var o = { q: st.q, genre: st.genre, genreLabel: genreLabel(), minRating: Number(st.rating) || 0, sort: st.sort, page: page, year: st.year, network: st.network, status: st.status };
+      var o = { q: st.q, genre: st.genre, genreLabel: genreLabel(), minRating: Number(st.rating) || 0, sort: st.sort, page: page, year: st.year, network: st.network, status: st.status, provider: st.provider };
       list(st.type, o).then(function (res) {
         if (my !== token) return;
         if (!grid) {
@@ -379,14 +400,12 @@
   // ---- Home ----------------------------------------------------------------------
   function home(root) {
     // [title, "see all" page, loader, needs TMDB]. Cards on every row lead to details and, for movies and TV, straight to Watch.
+    // Simple, streaming-first order: Top 10 today, trending (movies | TV), pick a service, then a few focused rows.
     var rows = [
-      ['Featured movies', 'movies.html', function () { return M.tmdb.trending('movie'); }, true],
-      ['Popular movies', 'movies.html', function () { return M.tmdb.popular('movie'); }, true],
-      ['Latest movie releases', 'movies.html?sort=newest', function () { return M.tmdb.list('movie', { sort: 'newest' }); }, true],
+      ['New in cinemas', 'movies.html?sort=newest', function () { return M.tmdb.latest('movie'); }, true],
+      ['New episodes this week', 'tv.html?sort=newest', function () { return M.tmdb.latest('tv'); }, true],
       ['Top rated movies', 'movies.html?sort=rating', function () { return M.tmdb.topRated(); }, true],
-      ['Featured TV shows', 'tv.html', function () { return M.tmdb.trending('tv'); }, true],
-      ['Popular TV shows', 'tv.html', function () { return M.tmdb.popular('tv'); }, true],
-      ['New TV shows', 'tv.html?sort=newest', function () { return M.tmdb.list('tv', { sort: 'newest' }); }, true]
+      ['Trending anime', 'anime.html?sort=trending', function () { return M.anilist.list('anime', { sort: 'trending', perPage: 8 }); }, false]
     ];
     // Without TMDB, one note replaces four identical error panels.
     if (!M.tmdb.configured()) rows = rows.filter(function (r) { return !r[3]; });
@@ -401,7 +420,7 @@
       M.clear(rw); rw.hidden = !items.length;
       if (!items.length) return;
       rw.appendChild(h('div', { class: 'margin-bottom margin-small' }, [h('h2', { class: 'heading-style-h4', text: 'Recently watched' }), ' ', h('a', { href: M.base + 'history.html', class: 'text-color-gold', text: 'See all →' })]));
-      rw.appendChild(ui.grid(items));
+      var rg = ui.grid(items); rg.classList.add('mv-rail'); rw.appendChild(rg);
     }
     document.addEventListener('movees:library', drawRecent); drawRecent();
     // Recommended: TMDB's recommendations for the title you opened last, one row per type. Nothing is shown without history.
@@ -413,27 +432,62 @@
         M.tmdb.detail(type, Number(last.id)).then(function (it) {
           var recs = (it.detail.recommendations || []).slice(0, 4);
           if (!recs.length) return;
-          rec.appendChild(h('div', { class: 'margin-bottom margin-large' }, [h('div', { class: 'margin-bottom margin-small' }, [h('h2', { class: 'heading-style-h4', text: 'Recommended ' + (type === 'movie' ? 'movies' : 'TV shows') + ': because you opened ' + last.title })]), ui.grid(recs)]));
+          rec.appendChild(h('div', { class: 'margin-bottom margin-large' }, [h('div', { class: 'margin-bottom margin-small' }, [h('h2', { class: 'heading-style-h4', text: 'Recommended ' + (type === 'movie' ? 'movies' : 'TV shows') + ': because you opened ' + last.title })]), (function (g) { g.classList.add('mv-rail'); return g; })(ui.grid(recs))]));
         }).catch(function () { /* optional */ });
       });
     }
-    rows.forEach(function (r) {
+    function section(title, link, extra) {
       var body = h('div');
       wrap.appendChild(h('div', { class: 'margin-bottom margin-large' }, [
-        h('div', { class: 'margin-bottom margin-small' }, [
-          h('h2', { class: 'heading-style-h4', text: r[0] }), ' ',
-          h('a', { href: M.base + r[1], class: 'text-color-gold', text: 'See all →' })]),
+        h('div', { class: 'margin-bottom margin-small mv-row-head' }, [h('h2', { class: 'heading-style-h4', text: title }), extra || null,
+          link ? h('a', { href: M.base + link, class: 'text-color-gold', text: 'See all →' }) : null]),
         body]));
-      function go() {
-        ui.state(body, 'loading', 'Loading…');
-        r[2]().then(function (res) {
-          M.clear(body);
-          if (!res.items.length) { ui.state(body, 'empty', 'Nothing to show right now.'); return; }
-          body.appendChild(ui.grid(res.items.slice(0, 4)));
-        }).catch(function (err) { ui.state(body, 'error', ui.errorText(err), err.kind === 'config' || err.kind === 'auth' ? null : go); });
-      }
-      go();
-    });
+      return body;
+    }
+    function fill(body, loader, n, cls) {
+      ui.state(body, 'loading', 'Loading…');
+      loader().then(function (res) {
+        M.clear(body);
+        var items = res.items.filter(function (i) { return i.type === 'movie' || i.type === 'tv' || i.type === 'anime'; }).slice(0, n);
+        if (!items.length) { ui.state(body, 'empty', 'Nothing to show right now.'); return; }
+        var g = ui.grid(items);
+        g.classList.add('mv-rail');
+        if (cls) g.classList.add(cls);
+        body.appendChild(g);
+        var head = body.previousElementSibling;
+        if (head && !head.querySelector('.mv-rail-nav')) {
+          var nav = h('div', { class: 'mv-rail-nav' });
+          [[-1, '‹', 'Scroll left'], [1, '›', 'Scroll right']].forEach(function (d) {
+            var b = h('button', { type: 'button', class: 'mv-rail-btn', 'aria-label': d[2], text: d[1] });
+            b.addEventListener('click', function () { var r = body.querySelector('.mv-rail'); if (r) r.scrollBy({ left: d[0] * r.clientWidth * 0.85, behavior: 'smooth' }); });
+            nav.appendChild(b);
+          });
+          head.appendChild(nav);
+        }
+      }).catch(function (err) { ui.state(body, 'error', ui.errorText(err), err.kind === 'config' || err.kind === 'auth' ? null : function () { fill(body, loader, n, cls); }); });
+    }
+    if (M.tmdb.configured()) {
+      // Top 10 today: the day's most-watched movies and shows, numbered.
+      fill(section('Top 10 today', 'browse.html'), function () { return M.tmdb.trending('all', 1, 'day'); }, 10, 'mv-top10');
+      // Trending today, with a Movies | TV shows switch.
+      var tabs = h('div', { class: 'mv-chips mv-row-tabs', role: 'tablist', 'aria-label': 'Trending type' });
+      var tbody = section('Trending today', null, tabs);
+      [['movie', 'Movies'], ['tv', 'TV shows']].forEach(function (t, n) {
+        var b = h('button', { type: 'button', role: 'tab', class: 'mv-chip', 'aria-selected': n === 0 ? 'true' : 'false', text: t[1] });
+        b.addEventListener('click', function () {
+          tabs.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+          fill(tbody, function () { return M.tmdb.trending(t[0], 1, 'day'); }, 16);
+        });
+        tabs.appendChild(b);
+      });
+      fill(tbody, function () { return M.tmdb.trending('movie', 1, 'day'); }, 16);
+      // Pick a service: opens Movies already filtered to that streaming service.
+      var sbody = section('Pick a service');
+      var chips = h('div', { class: 'mv-chips mv-services' });
+      services().forEach(function (sv) { chips.appendChild(h('a', { class: 'mv-chip', href: M.base + 'movies.html?provider=' + encodeURIComponent(sv[0]), text: sv[1] })); });
+      sbody.appendChild(chips);
+    }
+    rows.forEach(function (r) { fill(section(r[0], r[1]), r[2], 12); });
     // Browse by genre: chips that open the movie or TV explorer already filtered.
     if (M.tmdb.configured()) {
       var gbox = h('div', { class: 'margin-bottom margin-large' }, [h('div', { class: 'margin-bottom margin-small' }, [h('h2', { class: 'heading-style-h4', text: 'Browse by genre' })])]);

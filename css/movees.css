@@ -6917,3 +6917,27 @@ video.mv-stage-frame { background: var(--color--black); }
 @media (prefers-reduced-motion: reduce) { .mv-hero-slide, .mv-hero-bg { transition: none; } }
 .mv-hero-buttons .button.is-secondary { color: #fff; border: 1px solid rgba(255,255,255,.7); background: rgba(0,0,0,.25); }
 .mv-hero-buttons .button.is-secondary:hover, .mv-hero-buttons .button.is-secondary:focus-visible { background: #fff; color: #000; }
+
+/* ---- Home: simpler streaming-first rows ---- */
+.mv-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
+.mv-row-head > a { margin-left: auto; }
+.mv-row-tabs { margin: 0; }
+button.mv-chip { cursor: pointer; }
+.mv-chip[aria-selected="true"] { background: var(--color--gold); border-color: var(--color--gold); color: #000; }
+.mv-services .mv-chip { font-size: .9rem; padding: .5rem 1.1rem; }
+.mv-services .mv-chip:hover, .mv-services .mv-chip:focus-visible { border-color: var(--color--gold); }
+.mv-top10 { counter-reset: mvrank; }
+.mv-top10 > [role="listitem"] { position: relative; counter-increment: mvrank; }
+.mv-top10 > [role="listitem"]::before { content: counter(mvrank); position: absolute; z-index: 2; top: .5rem; left: .5rem; min-width: 2.25rem; height: 2.25rem; padding: 0 .4rem; border-radius: var(--radius--huge, 2rem); background: var(--color--gold); color: #000; font-family: var(--font--headline, inherit); font-size: 1.35rem; line-height: 2.3rem; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+/* Home rows as horizontal strips: poster, title, year. Details and Play are one click away. */
+.reviews-blog-list-list.mv-rail { display: flex; grid-template-columns: none; gap: 1.25rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 0; padding: .25rem .25rem 1rem; -ms-overflow-style: none; scrollbar-width: none; }
+.mv-rail::-webkit-scrollbar { display: none; }
+.mv-rail > [role="listitem"] { flex: 0 0 13.5rem; scroll-snap-align: start; }
+.mv-rail .text-style-2lines, .mv-rail .mv-avail, .mv-rail .reviews-blog-list-button-wrapper { display: none; }
+.mv-rail .heading-style-h5 { font-size: 1.1rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mv-rail .reviews-blog-list-item { height: 100%; }
+.mv-rail-nav { display: flex; gap: .4rem; }
+.mv-row-head > a + .mv-rail-nav, .mv-row-head > .mv-rail-nav:only-of-type { margin-left: 0; }
+.mv-rail-btn { width: 2.25rem; height: 2.25rem; border-radius: 50%; border: 1px solid var(--color--grey); background: transparent; font-size: 1.4rem; line-height: 1; cursor: pointer; color: inherit; }
+.mv-rail-btn:hover, .mv-rail-btn:focus-visible { background: var(--color--gold); border-color: var(--color--gold); color: #000; }
+@media screen and (max-width: 767px) { .mv-rail > [role="listitem"] { flex-basis: 10.5rem; } .mv-rail-nav { display: none; } }
