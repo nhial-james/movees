@@ -133,7 +133,7 @@ test('build-dist produces a clean deployable folder with a CSP', () => {
   assert.match(cfg, /"proxyUrl": "https:\/\/tmdb\.example\.com"/);
   const headers = fs.readFileSync(path.join(dist, '_headers'), 'utf8');
   assert.match(headers, /Content-Security-Policy: default-src 'self'/);
-  for (const o of ["connect-src 'self'", 'https://graphql.anilist.co', 'https://api.tvmaze.com', 'https://tmdb.example.com', 'frame-src https://cdn.embedly.com https://player.vimeo.com https://www.youtube.com https://archive.org', 'media-src https://*.scdn.co']) assert.ok(headers.includes(o), 'CSP lacks ' + o);
+  for (const o of ["connect-src 'self'", 'https://graphql.anilist.co', 'https://api.tvmaze.com', 'https://tmdb.example.com', 'frame-src https://cdn.embedly.com https://player.vimeo.com https://www.youtube.com https://www.youtube-nocookie.com https://archive.org', 'media-src https://*.scdn.co']) assert.ok(headers.includes(o), 'CSP lacks ' + o);
   assert.match(headers, /script-src 'self' 'sha256-/);
   assert.ok(!/unsafe-eval/.test(headers));
   assert.match(headers, /frame-ancestors 'none'/);

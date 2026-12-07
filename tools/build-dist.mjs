@@ -120,7 +120,7 @@ const csp = [
   "font-src 'self' https://fonts.gstatic.com data:",
   'img-src \'self\' data: https:',
   'connect-src ' + [...new Set(connect.filter(Boolean))].join(' '),
-  'frame-src https://cdn.embedly.com https://player.vimeo.com https://www.youtube.com https://archive.org' + playbackOrigins.map((o) => ' ' + o).join(''),
+  'frame-src https://cdn.embedly.com https://player.vimeo.com https://www.youtube.com https://www.youtube-nocookie.com https://archive.org' + playbackOrigins.map((o) => ' ' + o).join(''),
   'media-src https://*.scdn.co https://archive.org https://*.archive.org https://upload.wikimedia.org' + mediaOrigins.map((o) => ' ' + o).join(''),
   "form-action 'self' " + (origin(cfg.forms.endpoint) || ''),
   "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'", 'upgrade-insecure-requests'

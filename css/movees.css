@@ -6941,3 +6941,12 @@ button.mv-chip { cursor: pointer; }
 .mv-rail-btn { width: 2.25rem; height: 2.25rem; border-radius: 50%; border: 1px solid var(--color--grey); background: transparent; font-size: 1.4rem; line-height: 1; cursor: pointer; color: inherit; }
 .mv-rail-btn:hover, .mv-rail-btn:focus-visible { background: var(--color--gold); border-color: var(--color--gold); color: #000; }
 @media screen and (max-width: 767px) { .mv-rail > [role="listitem"] { flex-basis: 10.5rem; } .mv-rail-nav { display: none; } }
+
+/* ---- Title page: muted background trailer (js/movees/detail.js bgTrailer) ---- */
+.section-header { overflow: hidden; }
+.mv-bg-trailer { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 0; pointer-events: none; opacity: 0; transition: opacity 1s ease; }
+.mv-bg-trailer.is-playing { opacity: 1; }
+.mv-sound-btn { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); background: rgba(0,0,0,.45); color: #fff; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.mv-sound-btn:hover, .mv-sound-btn:focus-visible { background: var(--color--gold); border-color: var(--color--gold); }
+.mv-sound-btn.is-floating { position: absolute; z-index: 3; right: 1.5rem; bottom: 1.5rem; }
+.mv-sound-btn { flex: 0 0 auto; align-self: center; }

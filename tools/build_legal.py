@@ -54,7 +54,7 @@ PRIVACY = ('Privacy Policy', 'Effective date: %s. This policy explains what info
 <li><strong>Hosting:</strong> our website host (Netlify) serves the pages and keeps standard access logs.</li>
 <li><strong>The Movie Database (TMDB):</strong> movie and TV information and images. This product uses the TMDB API but is not endorsed or certified by TMDB. Where-to-watch listings are provided by JustWatch through TMDB.</li>
 <li><strong>AniList</strong> (anime and manga data), <strong>TVmaze</strong> (TV schedules), <strong>OMDb</strong> (ratings), <strong>Spotify</strong> (music search and previews), <strong>Reddit</strong> (community discussion), <strong>Wikidata</strong> and the <strong>Internet Archive</strong> (public-domain films).</li>
-<li><strong>YouTube</strong>: trailers load from YouTube only after you press play. YouTube may then set its own cookies.</li>
+<li><strong>YouTube</strong>: on a title page, the trailer plays automatically and muted in the background, from YouTube's privacy-enhanced mode (youtube-nocookie.com). It is skipped if your device asks for reduced motion or data saving. Trailers in the Trailer section load only after you press play. YouTube may set its own cookies or similar storage when you play a video.</li>
 <li><strong>Google Fonts</strong>: the site's typefaces may be loaded from Google's servers.</li>
 <li><strong>Video providers</strong>: when a playback source is shown on the watch page, its player is supplied by that provider and loads from the provider's servers.</li>
 <li><strong>Form service</strong>: delivers contact and newsletter form submissions to us.</li>
@@ -147,7 +147,7 @@ COOKIES = ('Cookies Policy', 'Effective date: %s. This policy explains how Movee
 {sec(3, 'Third-party cookies')}
 <p>Some third-party content may set its own cookies or use similar technologies when it loads:</p>
 <ul role="list">
-<li><strong>YouTube</strong> trailers: loaded only after you press play.</li>
+<li><strong>YouTube</strong> trailers: the muted background trailer on title pages uses YouTube's privacy-enhanced mode, which does not set cookies until you interact with the video; other trailers load only after you press play.</li>
 <li><strong>Video provider players</strong> on the watch page: loaded only when a source is shown and you open it.</li>
 <li><strong>Spotify</strong> music previews: only when you play one.</li>
 <li><strong>Google Fonts</strong>: does not set cookies but receives your IP address when fonts are loaded.</li>
@@ -177,7 +177,7 @@ LEGAL = ('Legal & information', 'Who runs Movees, how the site works, where its 
 <li>Music: <a href="https://developer.spotify.com" target="_blank" rel="noopener noreferrer">Spotify</a>. Results are search matches, not confirmed official soundtracks.</li>
 <li>TV schedules and episodes: <a href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> (CC BY-SA).</li>
 <li>Community discussion: <a href="https://www.reddit.com" target="_blank" rel="noopener noreferrer">Reddit</a>. Posts are written by Reddit users, not by Movees.</li>
-<li>Trailers: listed by TMDB and AniList and played from YouTube after you press play.</li>
+<li>Trailers: listed by TMDB and AniList and played from YouTube (muted in the background on title pages, or when you press play).</li>
 </ul>
 <p>Movie and TV titles, posters, images and trailers are the property of their respective owners and are shown for identification, information, review and commentary. Metadata can be incomplete, delayed or wrong.</p>
 {sec(5, 'Reviews')}

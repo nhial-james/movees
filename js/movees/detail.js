@@ -154,6 +154,46 @@
       return section(type === 'manga' ? 'Where to read' : 'Where to watch', kids);
     }
 
+    // Background trailer: the title's YouTube trailer plays muted behind the header (like a streaming app),
+    // over the backdrop image, with a sound on/off button. Skipped for reduced motion and data-saver.
+    function bgTrailer(header, item) {
+      var v = (item.detail.videos || [])[0];
+      if (!v || !/^[A-Za-z0-9_-]{11}$/.test(v.key || '')) return;
+      if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (navigator.connection && navigator.connection.saveData) return;
+      var wrap = header.querySelector('.header-background-image-wrapper');
+      if (!wrap) { wrap = h('div', { class: 'header-background-image-wrapper' }, [h('div', { class: 'image-overlay-layer' })]); header.appendChild(wrap); }
+      var src = 'https://www.youtube-nocookie.com/embed/' + v.key + '?autoplay=1&mute=1&controls=0&loop=1&playlist=' + v.key +
+        '&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+      var f = h('iframe', { src: src, title: (item.title || 'Title') + ' trailer (background, muted)', tabindex: '-1', 'aria-hidden': 'true',
+        allow: 'autoplay; encrypted-media', referrerpolicy: 'strict-origin-when-cross-origin', class: 'mv-bg-trailer' });
+      wrap.appendChild(f);
+      function size() {   // cover the header like object-fit: cover (16:9)
+        var w = header.clientWidth, hh = header.clientHeight;
+        var cw = Math.max(w, hh * 16 / 9), ch = cw * 9 / 16;
+        f.style.width = cw + 'px'; f.style.height = ch + 'px';
+      }
+      requestAnimationFrame(size); window.addEventListener('resize', size);
+      f.addEventListener('load', function () { size(); setTimeout(function () { f.classList.add('is-playing'); }, 1200); });
+      function cmd(func) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: func, args: [] }), 'https://www.youtube-nocookie.com'); } catch (e) { /* ignore */ } }
+      var muted = true;
+      var sound = h('button', { type: 'button', class: 'mv-sound-btn', 'aria-pressed': 'false', 'aria-label': 'Turn trailer sound on', text: '🔇' });
+      sound.addEventListener('click', function () {
+        muted = !muted;
+        cmd(muted ? 'mute' : 'unMute'); if (!muted) cmd('playVideo');
+        sound.textContent = muted ? '🔇' : '🔊';
+        sound.setAttribute('aria-pressed', muted ? 'false' : 'true');
+        sound.setAttribute('aria-label', muted ? 'Turn trailer sound on' : 'Turn trailer sound off');
+      });
+      var row = header.querySelector('.margin-top.margin-small[style*="flex"]');
+      (row || header).appendChild(sound);
+      if (!row) sound.classList.add('is-floating');
+      // Pause while the header is off screen; resume when it comes back.
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(function (es) { cmd(es[0].isIntersecting ? 'playVideo' : 'pauseVideo'); }, { threshold: 0.2 }).observe(header);
+      }
+    }
+
     function trailer(item) {
       var vids = item.detail.videos || [], kids = [];
       var main = vids[0];
@@ -390,6 +430,7 @@
               h('div', { class: 'star-review-text', text: M.ratingText(item.rating) })])])])])]),
         back ? h('div', { class: 'header-background-image-wrapper' }, [h('div', { class: 'image-overlay-layer' }), h('img', { class: 'header-background-image', alt: '', src: back })]) : null
       ]);
+      bgTrailer(header, item);
       var parts = [section('Overview', [h('p', { text: item.overview || 'No synopsis is available for this title.' })]), trailer(item)];
       if (item.genres.length) parts.push(section('Genres', [bullet(item.genres)]));
       var r = rows(item); if (r.length) parts.push(section('Details', [bullet(r)]));
