@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Movees fixture browser tests</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 1rem 1.5rem; }
+  .ok { color: #0a7a2f } .fail { color: #b00020; font-weight: 600 }
+  li { margin: .15rem 0 } code { background: #eee; padding: 0 .25rem }
+  #frames { position: fixed; left: -9999px; top: 0 }
+</style>
+</head>
+<body>
+<h1>Movees fixture browser tests</h1>
+<p><b>FIXTURE tests.</b> They drive the real pages and the real proxy against a <b>local fake upstream with invented data</b>
+(TMDB, OMDb, Spotify, Reddit). They prove Movees' behaviour, not what the real services return. Start the environment with
+<code>node tests/fixtures/serve.mjs</code> and open <code>http://127.0.0.1:8085/tests/browser/e2e-fixture.html</code>.</p>
+<p id="summary">Running…</p>
+<ul id="out"></ul>
+<div id="frames"></div>
+<script>
+(function () {
+  var out = document.getElementById('out'), results = { pass: 0, fail: 0 };
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function until(fn, ms) {
+    return new Promise(function (res, rej) {
+      var t0 = Date.now();
+      (function tick() { var v; try { v = fn(); } catch (e) { v = null; } if (v) return res(v); if (Date.now() - t0 > (ms || 12000)) return rej(new Error('timed out waiting')); setTimeout(tick, 100); })();
+    });
+  }
+  function log(name, ok, detail) {
+    var li = document.createElement('li'); li.className = ok ? 'ok' : 'fail';
+    li.textContent = (ok ? 'PASS  ' : 'FAIL  ') + name + (detail ? ' — ' + detail : ''); out.appendChild(li); results[ok ? 'pass' : 'fail']++;
+  }
+  function test(name, fn) { return fn().then(function () { log(name, true); }, function (e) { log(name, false, e && e.message); }); }
+  function eq(a, b, what) { if (a !== b) throw new Error((what || 'value') + ': expected ' + JSON.stringify(b) + ', got ' + JSON.stringify(a)); }
+  function truthy(v, what) { if (!v) throw new Error(what || 'expected truthy'); }
+  function open(path, width) {
+    var f = document.createElement('iframe'); f.style.cssText = 'width:' + (width || 1100) + 'px;height:900px;border:0';
+    document.getElementById('frames').appendChild(f);
+    return new Promise(function (res) { f.onload = function () { res(f); }; f.src = '/' + path; });
+  }
+  function $(f, s) { return f.contentDocument.querySelector(s); }
+  function $$(f, s) { return [].slice.call(f.contentDocument.querySelectorAll(s)); }
+  function cards(f) { return $$(f, '[data-movees-results] [role=listitem]'); }
+  function done(f) { f.remove(); }
+  function mode(q) { return fetch('/_ctl/mode?' + q).then(function (r) { return r.text(); }); }
+  function sections(f) { return $$(f, '.w-richtext > div').filter(function (d) { return d.querySelector('h2'); }).map(function (d) { return { h: d.querySelector('h2').textContent, hidden: d.hidden, node: d }; }); }
+  function visibleHeads(f) { return sections(f).filter(function (s) { return !s.hidden; }).map(function (s) { return s.h; }); }
+  function lazyBtn(f, txt) { return $$(f, 'a[role=button]').filter(function (a) { return a.textContent.indexOf(txt) > -1; })[0]; }
+
+  async function run() {
+    var saved = { w: localStorage.getItem('movees.watchlist'), h: localStorage.getItem('movees.history') };
+    localStorage.removeItem('movees.watchlist'); localStorage.removeItem('movees.history');
+    await mode('reset=1');
+
+    await test('movie detail: trailer, OMDb ratings, cast links, providers, music, lazy reviews and discussion; hostile text is inert', async function () {
+      var f = await open('title.html?type=movie&id=603');
+      await until(function () { return $(f, 'h1') && visibleHeads(f).indexOf('Soundtrack and music') > -1 && visibleHeads(f).indexOf('Ratings, awards and credits') > -1; });
+      ['Overview', 'Trailer', 'Details', 'Ratings, awards and credits', 'Cast', 'Where to watch', 'Soundtrack and music', 'User reviews', 'Community discussion'].forEach(function (h) { truthy(visibleHeads(f).indexOf(h) > -1, 'section ' + h); });
+      var ratings = sections(f).filter(function (s) { return s.h === 'Ratings, awards and credits'; })[0].node.textContent;
+      truthy(/IMDb: 8\.7\/10/.test(ratings) && /Rotten Tomatoes: 83%/.test(ratings) && /Metacritic: 73\/100/.test(ratings) && /Awards: Won 4 Oscars/.test(ratings), 'ratings text');
+      truthy(ratings.indexOf('Director: Fixture Director') > -1 && ratings.indexOf('Actors: Fixture Actor') > -1 && ratings.indexOf('Genre (OMDb): Action, Sci-Fi') > -1, 'OMDb credits shown');
+      truthy(!/Box office/.test(ratings), 'a value OMDb reports as N/A is not shown');
+      eq($$(f, 'a[href^="person.html?id="]').length, 1, 'cast link');
+      eq($$(f, 'iframe[src*="youtube"]').length, 0, 'no player before play');
+      $(f, 'button[aria-label^="Play video"]').click();
+      truthy(/^https:\/\/www\.youtube\.com\/embed\/AAAAAAAAAAA/.test($(f, 'iframe').src), 'embeds the OFFICIAL trailer first');
+      lazyBtn(f, 'Show TMDB user reviews').click();
+      await until(function () { return /Fixture Reviewer/.test(f.contentDocument.body.textContent); });
+      lazyBtn(f, 'Search Reddit').click();
+      await until(function () { return $$(f, '.w-richtext a[href*="reddit.com"]').length; });
+      lazyBtn(f, 'Find playlists').click();
+      await until(function () { return /Fixture Playlist/.test(f.contentDocument.body.textContent); });
+      eq(f.contentWindow.__xss, undefined, 'script ran'); eq($$(f, 'img[src="x"]').length, 0, 'injected img');
+      $$(f, '.w-richtext a[target]').forEach(function (a) { truthy(/^https:/.test(a.href) && a.rel === 'noopener noreferrer', 'unsafe link ' + a.href); });
+      truthy($(f, 'audio[src^="https://p.scdn.co/"]'), 'preview player only for the track that has one');
+      truthy(/no preview available/.test(f.contentDocument.body.textContent), 'honest note for tracks without a preview');
+      done(f);
+    });
+
+    await test('OMDb outage: ratings stay hidden and the rest of the movie page works', async function () {
+      await mode('omdb=off');
+      var f = await open('title.html?type=movie&id=603');
+      await until(function () { return $(f, 'h1') && visibleHeads(f).indexOf('Soundtrack and music') > -1; });
+      eq(visibleHeads(f).indexOf('Ratings, awards and credits'), -1, 'ratings hidden');
+      truthy(visibleHeads(f).indexOf('Overview') > -1 && visibleHeads(f).indexOf('Cast') > -1 && visibleHeads(f).indexOf('Trailer') > -1, 'core sections');
+      done(f); await mode('reset=1');
+    });
+
+    await test('TV detail: cast links, similar titles, and no movie-only sections', async function () {
+      var f = await open('title.html?type=tv&id=1396');
+      await until(function () { return $(f, 'h1'); });
+      eq($(f, 'h1').textContent, 'Fixture Drama', 'title');
+      truthy(/No trailer is listed/.test(f.contentDocument.body.textContent), 'trailer fallback text');
+      eq(visibleHeads(f).indexOf('User reviews'), -1, 'TMDB reviews are movie-only');
+      truthy($$(f, 'h2').some(function (h) { return h.textContent === 'Similar titles'; }), 'similar titles');
+      done(f);
+    });
+
+    await test('person page: biography and validated social links; invalid or unknown ids are explained', async function () {
+      var f = await open('person.html?id=6384');
+      await until(function () { return $(f, 'h1'); });
+      var links = $$(f, '.w-richtext a[target]').map(function (a) { return a.href; });
+      eq(links.join(' '), 'https://www.imdb.com/name/nm0000206/ https://www.instagram.com/fixture.actor/ https://twitter.com/fixture_actor', 'external links');
+      truthy($$(f, '[role=listitem]').length >= 3, 'known for'); done(f);
+      f = await open('person.html?id=abc'); await until(function () { return $(f, '[data-state]'); });
+      truthy(/valid person/.test($(f, '[data-state]').textContent)); done(f);
+      f = await open('person.html?id=999'); await until(function () { return $(f, '[data-state]') && $(f, '[data-state]').dataset.state !== 'loading'; });
+      eq($(f, '[data-state]').textContent, 'That person could not be found.', 'unknown person'); done(f);
+    });
+
+    await test('people page: people cards without watchlist buttons, Load more keeps keyboard focus in the list', async function () {
+      var f = await open('people.html');
+      await until(function () { return cards(f).length === 2; });
+      eq($$(f, '[data-movees-results] a[role=button]').length, 0, 'no watch buttons for people');
+      truthy($$(f, '[data-movees-results] a').every(function (a) { return /^person\.html\?id=\d+$/.test(a.getAttribute('href')); }), 'profile links');
+      $(f, '[data-movees-more] a').click();
+      await until(function () { return cards(f).length === 4; });
+      truthy(f.contentDocument.activeElement.closest('[data-movees-results]'), 'focus'); done(f);
+    });
+
+    await test('videos page: official trailer is chosen, only titles with a trailer appear, playback loads on click', async function () {
+      var f = await open('videos.html');
+      await until(function () { return $(f, 'button[aria-label^="Play video"]'); });
+      eq($$(f, '[data-movees-results] .heading-style-h5').map(function (e) { return e.textContent; }).join('|'), 'The Matrix Fixture', 'only titles that have a trailer');
+      eq($$(f, 'iframe').length, 0, 'no YouTube request before play');
+      $(f, 'button[aria-label^="Play video"]').click();
+      truthy(/embed\/AAAAAAAAAAA/.test($(f, 'iframe').src), 'official trailer'); done(f);
+    });
+
+    await test('music page: albums and playlists as cards, tracks with preview only when available', async function () {
+      var f = await open('music.html');
+      await until(function () { return $$(f, '[data-movees-results] h2').length === 4 && !$$(f, '[data-state=loading]').length; });
+      truthy($$(f, '[data-movees-results] [role=listitem] a[target]').every(function (a) { return /^https:\/\/open\.spotify\.com\//.test(a.href); }), 'links');
+      eq($$(f, 'audio').length, 1, 'one preview'); truthy(/no preview available/.test(f.contentDocument.body.textContent), 'no-preview note');
+      eq($$(f, '[data-state=error]').length, 0, 'errors'); done(f);
+    });
+
+    await test('Reddit available: community page and home "Community buzz" show permalink-only posts', async function () {
+      var f = await open('community.html');
+      await until(function () { return cards(f).length === 1; });
+      eq($(f, '[data-movees-results] a[target]').href, 'https://www.reddit.com/r/movies/comments/rr1/fixture/', 'permalink');
+      eq(f.contentWindow.__xss, undefined, 'xss'); done(f);
+      f = await open('index.html');
+      await until(function () { return $$(f, '[data-movees-rows] h2').some(function (h) { return h.textContent === 'Community buzz'; }); });
+      truthy(/not written or verified|not verified/.test(f.contentDocument.body.textContent), 'community label'); done(f);
+    });
+
+    await test('Reddit refuses (HTTP 403 and 429): community explains it, home hides the row, everything else keeps working', async function () {
+      for (var code of ['403', '429']) {
+        await mode('reddit=' + code);
+        var f = await open('community.html');
+        await until(function () { return $(f, '[data-state=error]'); });
+        truthy(/Reddit is not available right now/.test($(f, '[data-state=error]').textContent) || /rate limiting/.test($(f, '[data-state=error]').textContent), code + ' message: ' + $(f, '[data-state=error]').textContent);
+        truthy($(f, '[data-state=error] a'), 'retry control'); done(f);
+        f = await open('index.html');
+        await until(function () { return $$(f, '[data-movees-rows] [role=listitem]').length >= 6; });
+        await wait(800);
+        eq($$(f, '[data-movees-rows] h2').some(function (h) { return h.textContent === 'Community buzz'; }), false, 'no buzz row on ' + code);
+        truthy($$(f, '[data-movees-rows] h2').length >= 6, 'other rows present'); done(f);
+        f = await open('title.html?type=movie&id=603');
+        await until(function () { return lazyBtn(f, 'Search Reddit'); });
+        lazyBtn(f, 'Search Reddit').click();
+        await until(function () { return $$(f, '[data-state=error]').length; });
+        truthy(visibleHeads(f).indexOf('Cast') > -1, 'movie page intact'); done(f);
+      }
+      await mode('reset=1');
+    });
+
+    await test('browse: TV network, status and year filters reach the proxy and hide on other types; bad values are dropped', async function () {
+      var f = await open('tv.html?network=213&status=0&year=2020&sort=rating');
+      await until(function () { return cards(f).length > 0; });
+      var calls = f.contentWindow.performance.getEntriesByType('resource').map(function (r) { return r.name; }).filter(function (n) { return n.indexOf('/3/discover/tv') > -1; });
+      truthy(calls.length && /first_air_date_year=2020/.test(calls[0]) && /with_networks=213/.test(calls[0]) && /with_status=0/.test(calls[0]), 'discover params: ' + calls[0]);
+      var vis = function (s) { return $(f, s).closest('.form-field-wrapper').style.display !== 'none'; };
+      truthy(vis('[data-f=year]') && vis('[data-f=network]') && vis('[data-f=status]'), 'fields visible for TV'); done(f);
+      f = await open('movies.html?network=213&status=0&year=1999');
+      await until(function () { return cards(f).length > 0; });
+      truthy($(f, '[data-f=network]').closest('.form-field-wrapper').style.display === 'none', 'TV-only fields hidden for movies'); eq($(f, '[data-f=year]').value, '1999', 'year kept'); done(f);
+      f = await open('tv.html?network=bogus&status=99&year=abc'); await until(function () { return cards(f).length > 0; });
+      eq($(f, '[data-f=year]').value + $(f, '[data-f=network]').value + $(f, '[data-f=status]').value, '', 'bad values dropped'); done(f);
+    });
+
+    await test('search: People section and the trending empty state', async function () {
+      var f = await open('search.html?q=matrix');
+      await until(function () { return $$(f, '[data-movees-results] > div').length === 6 && !$$(f, '[data-state=loading]').length; });
+      var byHead = {}; $$(f, '[data-movees-results] > div').forEach(function (s) { byHead[s.querySelector('h2').textContent] = s.querySelectorAll('[role=listitem]').length; });
+      eq(byHead.Movies, 1, 'movies'); eq(byHead.People, 1, 'people'); done(f);
+      f = await open('search.html');
+      await until(function () { return $$(f, '[data-movees-results] h2').length === 2; });
+      eq($$(f, '[data-movees-results] h2').map(function (h) { return h.textContent; }).join('|'), 'Trending this week|Trending people', 'rows'); done(f);
+    });
+
+    await test('watchlist and history with API titles: add from the detail page, list, remove, persist', async function () {
+      var f = await open('title.html?type=movie&id=603');
+      await until(function () { return $$(f, 'a[role=button]').length && $(f, 'h1'); });
+      var btn = $$(f, 'a[role=button]').filter(function (a) { return /watchlist/i.test(a.textContent); })[0]; btn.click();
+      eq(btn.getAttribute('aria-pressed'), 'true');
+      truthy(JSON.parse(f.contentWindow.localStorage.getItem('movees.history')).some(function (e) { return e.key === 'movie-603'; }), 'history'); done(f);
+      f = await open('watchlist.html');
+      await until(function () { return cards(f).length === 1; });
+      truthy(/The Matrix Fixture/.test(cards(f)[0].textContent), 'listed');
+      $$(f, '[data-movees-results] a').filter(function (a) { return /Remove/.test(a.textContent); })[0].click();
+      await until(function () { return cards(f).length === 0; }); done(f);
+    });
+
+    await test('live page ignores a non-https feed URL: nothing is requested and nothing is invented', async function () {
+      var f = await open('live.html');
+      await until(function () { return $(f, '[data-state]'); });
+      eq($(f, '[data-state]').dataset.state, 'empty', 'state'); eq(cards(f).length, 0, 'cards');
+      eq(f.contentWindow.performance.getEntriesByType('resource').filter(function (r) { return r.name.indexOf('insecure.example') > -1; }).length, 0, 'no request to the invalid feed'); done(f);
+    });
+
+    await test('TV detail: season list from TMDB and per-country availability that re-queries the provider endpoint', async function () {
+      var f = await open('title.html?type=tv&id=1396');
+      await until(function () { return $(f, 'h1') && $(f, '#prov-region'); });
+      var seasons = sections(f).filter(function (s) { return s.h === 'Seasons'; })[0];
+      truthy(seasons, 'Seasons section');
+      eq(seasons.node.querySelectorAll('li').length, 3, 'specials + 2 seasons');
+      truthy(/Season 1: 3 episodes/.test(seasons.node.textContent) && /Specials: 1 episode/.test(seasons.node.textContent), 'counts');
+      truthy(/no streaming, rental or purchase listing for this title in region US/.test(f.contentDocument.body.textContent), 'the detail response had nothing for US: said so, not invented');
+      var sel = $(f, '#prov-region'); sel.value = 'GB'; sel.dispatchEvent(new f.contentWindow.Event('change', { bubbles: true }));
+      await until(function () { return /Fixture GB Rent/.test(f.contentDocument.body.textContent); });
+      truthy(!/no streaming, rental or purchase listing/.test(f.contentDocument.body.textContent), 'empty notice replaced');
+      sel.value = 'US'; sel.dispatchEvent(new f.contentWindow.Event('change', { bubbles: true }));
+      await until(function () { return /Fixture US Stream/.test(f.contentDocument.body.textContent) && !/Fixture GB Rent/.test(f.contentDocument.body.textContent); });
+      done(f);
+    });
+
+    await test('playback (gated, FIXTURE config enables one server): explicit choice, correct TV url, sandbox, honest messaging; no request is made', async function () {
+      var f = await open('title.html?type=tv&id=1396');
+      await until(function () { return $(f, '#pb-server'); });
+      var w = f.contentWindow, blocked = [], orig = w.Element.prototype.setAttribute;
+      w.Element.prototype.setAttribute = function (n, v) { if (this.tagName === 'IFRAME' && n === 'src') { blocked.push(v); return orig.call(this, 'data-blocked-src', v); } return orig.call(this, n, v); };
+      var go = $$(f, 'a[role=button]').filter(function (a) { return a.textContent === 'Load player'; })[0];
+      go.click();
+      truthy(/Choose a server first/.test(f.contentDocument.body.textContent), 'no server preselected');
+      eq(blocked.length, 0, 'nothing loaded without a choice');
+      eq($(f, '#pb-server').options.length, 2, 'only the enabled server is offered');
+      $(f, '#pb-server').value = 'vidlink';
+      var s = $(f, '#pb-season'); s.value = '2'; s.dispatchEvent(new w.Event('change', { bubbles: true }));
+      eq($(f, '#pb-episode').options.length, 2, 'episodes follow the selected season');
+      $(f, '#pb-episode').value = '2';
+      go.click();
+      eq(blocked[0], 'https://vidlink.pro/tv/1396/2/2?primaryColor=84b975&secondaryColor=18181b', 'TV url uses the TMDB id, season and episode');
+      var fr = $(f, 'iframe[data-blocked-src]');
+      var sb = fr.getAttribute('sandbox');
+      truthy(sb.indexOf('allow-scripts') > -1 && sb.indexOf('allow-popups') === -1 && sb.indexOf('allow-top-navigation') === -1, 'sandbox: ' + sb);
+      eq(fr.getAttribute('referrerpolicy'), 'no-referrer');
+      truthy(/provided by a third party/.test(f.contentDocument.body.textContent), 'third-party notice');
+      truthy(/FIXTURE ONLY/.test(f.contentDocument.body.textContent), 'owner-stated rights basis is shown');
+      truthy(/does not hold|not guaranteed|no server is guaranteed/.test(f.contentDocument.body.textContent), 'no guarantee claimed');
+      fr.dispatchEvent(new w.Event('load'));
+      truthy(/does not confirm the title plays/.test(f.contentDocument.body.textContent), 'a loaded page is not reported as success');
+      eq($$(f, '[data-state=loading]').length, 0, 'loading state cleared');
+      done(f);
+      f = await open('title.html?type=movie&id=603');
+      await until(function () { return $(f, '#pb-server'); });
+      eq($$(f, '#pb-season').length, 0, 'movies have no season picker'); done(f);
+    });
+
+    await test('layout: new and detail pages do not overflow at 375, 768, 1024 and 1440 px', async function () {
+      var pages = ['title.html?type=movie&id=603', 'person.html?id=6384', 'people.html', 'videos.html', 'music.html', 'community.html', 'index.html'], bad = [];
+      for (var w of [375, 768, 1024, 1440]) for (var p of pages) {
+        var f = await open(p, w); await wait(1800);
+        if (f.contentDocument.documentElement.scrollWidth > w) bad.push(p + '@' + w);
+        done(f);
+      }
+      eq(bad.length, 0, 'overflow: ' + bad.join(', '));
+    });
+
+    await mode('reset=1');
+    ['movees.watchlist', 'movees.history'].forEach(function (k, i) { var v = i ? saved.h : saved.w; if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); });
+    var s = document.getElementById('summary');
+    s.className = results.fail ? 'fail' : 'ok';
+    s.textContent = results.fail ? results.fail + ' failed, ' + results.pass + ' passed' : 'All ' + results.pass + ' fixture browser tests passed';
+    window.__e2e = { pass: results.pass, fail: results.fail, done: true };
+  }
+  run();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+[
+  {
+    "key": "review-addison",
+    "type": "review",
+    "id": "addison",
+    "title": "Addison",
+    "poster": "images/65aec35494f5f37a4d32e8bb_0_0.webp",
+    "overview": "Aspernatur dicta nisi consequatur labore reprehenderit. Suscipit autem et. Quae assumenda necessitatibus molestiae aliquam ipsa nisi consequatur sit.",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Family"
+    ],
+    "rating": 7.0,
+    "url": "review/addison.html"
+  },
+  {
+    "key": "review-beauty-and-the-bookkeeper",
+    "type": "review",
+    "id": "beauty-and-the-bookkeeper",
+    "title": "Beauty and The Bookkeeper",
+    "poster": "images/6592acc7764d512c267a5406_Hero%20Video%20Thumnail%20Img.png",
+    "overview": "Stay up-to-date with the most popular and insightful movie reviews from our expert critics.",
+    "genres": [
+      "Family",
+      "Fantasy",
+      "Romance"
+    ],
+    "rating": 9.0,
+    "url": "review/beauty-and-the-bookkeeper.html"
+  },
+  {
+    "key": "review-east-and-west",
+    "type": "review",
+    "id": "east-and-west",
+    "title": "East and West",
+    "poster": "images/65aec69bc8d1abe42bc6b408_0_2.webp",
+    "overview": "Animi eum sequi ut non debitis aut. Est dolor et consequatur magni ratione dicta rerum beatae consequatur. Explicabo libero voluptates esse illo sit.",
+    "genres": [
+      "Family",
+      "Fantasy",
+      "Romance"
+    ],
+    "rating": 8.0,
+    "url": "review/east-and-west.html"
+  },
+  {
+    "key": "review-invasion-of-llayaria",
+    "type": "review",
+    "id": "invasion-of-llayaria",
+    "title": "Invasion of llayaria",
+    "poster": "images/65aec4bb0a3a24c996328cb2_0_2.webp",
+    "overview": "Itaque voluptatem rerum. Voluptatum mollitia maiores non blanditiis impedit. Consequuntur ut dolore iure. Voluptas suscipit aliquid quaerat eos in. Est non dolorem eos quisquam dolorem magnam in. Voluptatem sunt architecto quia ex.",
+    "genres": [
+      "Fantasy",
+      "Sci-fi"
+    ],
+    "rating": 6.0,
+    "url": "review/invasion-of-llayaria.html"
+  },
+  {
+    "key": "review-mars",
+    "type": "review",
+    "id": "mars",
+    "title": "Mars",
+    "poster": "images/65aec31630c702128ec3d5f9_0_1.webp",
+    "overview": "Mars is a cinematic tour de force, an audacious sci-fi epic that redefines the genre. Directed by the visionary [Director's Name], this film takes us on an exhilarating journey to the Red Planet like never before.",
+    "genres": [
+      "Action",
+      "Adventure",
+      "Sci-fi"
+    ],
+    "rating": 7.0,
+    "url": "review/mars.html"
+  },
+  {
+    "key": "review-sinclears-rule",
+    "type": "review",
+    "id": "sinclears-rule",
+    "title": "Sinclear’s Rule",
+    "poster": "images/65aec3af9f47111c07941136_0_0.webp",
+    "overview": "Libero non tenetur. Cumque totam est. Fuga in omnis. Quo fugit excepturi velit quia magni sit distinctio voluptatem et.",
+    "genres": [
+      "Action",
+      "Adventure"
+    ],
+    "rating": 2.0,
+    "url": "review/sinclears-rule.html"
+  }
+]

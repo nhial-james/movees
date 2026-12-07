@@ -1,0 +1,28 @@
+# Example systemd unit for the TMDB proxy. Copy to /etc/systemd/system/movees-tmdb-proxy.service,
+# create /etc/movees/tmdb-proxy.env (chmod 600, owned by root) containing the variables below, then:
+#   systemctl daemon-reload && systemctl enable --now movees-tmdb-proxy
+#
+# /etc/movees/tmdb-proxy.env
+#   TMDB_API_KEY=...your key...            (or TMDB_ACCESS_TOKEN=...)
+#   NODE_ENV=production
+#   ALLOW_ORIGIN=https://movees.example.com
+#   HOST=127.0.0.1
+#   PORT=8787
+#   TRUST_PROXY=1
+[Unit]
+Description=Movees TMDB proxy
+After=network.target
+
+[Service]
+User=movees
+WorkingDirectory=/opt/movees
+EnvironmentFile=/etc/movees/tmdb-proxy.env
+ExecStart=/usr/bin/node server/tmdb-proxy.mjs
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+{
+  "_note": "SAMPLE FORMAT ONLY. These are not real events. Point live.feedUrl in js/config.js at a feed you are licensed to display.",
+  "events": [
+    {
+      "id": "example-1",
+      "title": "Example event title",
+      "category": "Example category",
+      "start": "2030-01-01T18:00:00Z",
+      "url": "https://example.com/official-event-page",
+      "thumbnail": "https://example.com/optional-image.jpg",
+      "description": "Optional short description."
+    }
+  ]
+}

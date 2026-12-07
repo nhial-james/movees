@@ -1,0 +1,15 @@
+# Netlify: static site from dist/ plus the API proxy as a function at /api/*.
+# Set these in Netlify > Site configuration > Environment variables (never in this file):
+#   TMDB_API_KEY (or TMDB_ACCESS_TOKEN)   required for movies and TV
+#   OMDB_API_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET   optional
+#   MOVEES_SITE_URL   your final https domain (optional; defaults to the Netlify URL)
+[build]
+  command = "MOVEES_SITE_URL=${MOVEES_SITE_URL:-$URL} MOVEES_TMDB_PROXY_URL=${MOVEES_TMDB_PROXY_URL:-${MOVEES_SITE_URL:-$URL}/api} npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[functions]
+  node_bundler = "esbuild"

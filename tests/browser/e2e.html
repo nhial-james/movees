@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Movees browser tests</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 1rem 1.5rem; }
+  .ok { color: #0a7a2f } .fail { color: #b00020; font-weight: 600 } .skip { color: #777 }
+  li { margin: .15rem 0 } code { background: #eee; padding: 0 .25rem }
+  #frames { position: fixed; left: -9999px; top: 0 }
+</style>
+</head>
+<body>
+<h1>Movees browser tests</h1>
+<p>Run from the project root with <code>python -m http.server 8080</code>, then open
+<code>http://127.0.0.1:8080/tests/browser/e2e.html</code>. These tests drive the real pages in hidden iframes.
+Anime/manga steps call the <b>live AniList API</b> (needs internet). Movie/TV steps are not covered here: TMDB needs a key
+(see README). This page is not shipped by <code>npm run build</code>.</p>
+<p id="summary">Running…</p>
+<ul id="out"></ul>
+<div id="frames"></div>
+<script>
+(function () {
+  var out = document.getElementById('out'), results = { pass: 0, fail: 0 };
+  var root = location.pathname.replace(/tests\/browser\/e2e\.html$/, '');
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function until(fn, ms) {
+    return new Promise(function (res, rej) {
+      var t0 = Date.now();
+      (function tick() { var v; try { v = fn(); } catch (e) { v = null; } if (v) return res(v); if (Date.now() - t0 > (ms || 15000)) return rej(new Error('timed out waiting')); setTimeout(tick, 100); })();
+    });
+  }
+  function log(name, ok, detail) {
+    var li = document.createElement('li');
+    li.className = ok ? 'ok' : 'fail';
+    li.textContent = (ok ? 'PASS  ' : 'FAIL  ') + name + (detail ? ' — ' + detail : '');
+    out.appendChild(li); results[ok ? 'pass' : 'fail']++;
+  }
+  function test(name, fn) {
+    return fn().then(function () { log(name, true); }, function (e) { log(name, false, e && e.message); });
+  }
+  function eq(a, b, what) { if (a !== b) throw new Error((what || 'value') + ': expected ' + JSON.stringify(b) + ', got ' + JSON.stringify(a)); }
+  function truthy(v, what) { if (!v) throw new Error(what || 'expected truthy'); }
+  function open(path, width, store) {
+    var f = document.createElement('iframe');
+    f.style.cssText = 'width:' + (width || 1100) + 'px;height:900px;border:0';
+    document.getElementById('frames').appendChild(f);
+    return new Promise(function (res) {
+      f.onload = function () { res(f); };
+      f.src = root + path;
+    }).then(function (fr) {
+      if (store) Object.keys(store).forEach(function (k) { fr.contentWindow.localStorage.setItem(k, store[k]); });
+      return fr;
+    });
+  }
+  function seed(store) { Object.keys(store).forEach(function (k) { localStorage.setItem(k, store[k]); }); }
+  function clean() { localStorage.removeItem('movees.watchlist'); localStorage.removeItem('movees.history'); }
+  function $(f, s) { return f.contentDocument.querySelector(s); }
+  function $$(f, s) { return [].slice.call(f.contentDocument.querySelectorAll(s)); }
+  function cards(f) { return $$(f, '[data-movees-results] [role=listitem]'); }
+  function done(f) { f.remove(); }
+
+  async function run() {
+    var saved = { w: localStorage.getItem('movees.watchlist'), h: localStorage.getItem('movees.history') };
+    clean();
+
+    await test('anime page: filters from the URL are applied, results are sorted and Load more appends', async function () {
+      var f = await open('anime.html?genre=Action&rating=8&sort=rating');
+      await until(function () { return cards(f).length > 0; });
+      eq($(f, '[data-f=genre]').value, 'Action', 'genre'); eq($(f, '[data-f=rating]').value, '8', 'rating'); eq($(f, '[data-f=sort]').value, 'rating', 'sort');
+      var scores = cards(f).map(function (c) { return parseFloat(c.querySelector('.star-review-text').textContent); });
+      truthy(Math.min.apply(null, scores) >= 8, 'all ratings >= 8: ' + scores.join(','));
+      truthy(scores.every(function (s, i) { return !i || scores[i - 1] >= s; }), 'sorted by rating');
+      var n = cards(f).length; $(f, '[data-movees-more] a').click();
+      await until(function () { return cards(f).length > n; });
+      truthy(f.contentDocument.activeElement && f.contentDocument.activeElement.closest('[data-movees-results]'), 'focus moves to the new results');
+      done(f);
+    });
+
+    await test('browse page: changing a filter updates the URL and back/forward restore it', async function () {
+      var f = await open('anime.html?genre=Action');
+      await until(function () { return cards(f).length > 0 && $(f, '[data-f=genre]').options.length > 5; });
+      var g = $(f, '[data-f=genre]'); g.value = 'Comedy'; g.dispatchEvent(new f.contentWindow.Event('change', { bubbles: true }));
+      await until(function () { return f.contentWindow.location.search.indexOf('Comedy') > -1; });
+      f.contentWindow.history.back();
+      await until(function () { return f.contentWindow.location.search.indexOf('Action') > -1 && $(f, '[data-f=genre]').value === 'Action'; });
+      f.contentWindow.history.forward();
+      await until(function () { return $(f, '[data-f=genre]').value === 'Comedy'; });
+      done(f);
+    });
+
+    await test('search: hostile and invalid URL parameters are inert and fall back to defaults', async function () {
+      var f = await open('search.html?type=zzz&rating=99&sort=bad&genre=%00&q=' + encodeURIComponent('"><img src=x onerror=window.__xss=1>'));
+      await until(function () { return $$(f, '[data-state]').length >= 5 && !$$(f, '[data-state=loading]').length; });
+      eq(f.contentWindow.__xss, undefined, 'script ran'); eq($$(f, 'img[src="x"]').length, 0, 'injected img');
+      eq($(f, '[data-f=type]').value, 'all', 'type fallback');
+      done(f);
+    });
+
+    await test('search: Enter submits without hiding the form and keeps ?q= in the URL', async function () {
+      var f = await open('search.html');
+      var q = $(f, '[data-f=q]'); q.value = 'bebop';
+      $(f, 'form').dispatchEvent(new f.contentWindow.Event('submit', { cancelable: true, bubbles: true }));
+      await until(function () { return f.contentWindow.location.search.indexOf('q=bebop') > -1; });
+      eq($(f, 'form').style.display, '', 'form still visible');
+      await until(function () { return cards(f).length > 0; });
+      done(f);
+    });
+
+    await test('detail page: anime shows overview, characters, https-only official links, attribution and adds history', async function () {
+      var f = await open('title.html?type=anime&id=1');
+      await until(function () { return $(f, 'h1'); });
+      eq($(f, 'h1').textContent, 'Cowboy Bebop', 'title');
+      var heads = $$(f, 'h2').map(function (h) { return h.textContent; });
+      ['Overview', 'Main characters', 'Where to watch'].forEach(function (h) { truthy(heads.indexOf(h) > -1, 'section ' + h); });
+      $$(f, '.w-richtext a[target]').forEach(function (a) { truthy(/^https:/.test(a.href) && a.rel === 'noopener noreferrer', 'unsafe link ' + a.href); });
+      truthy(/not verified by Movees/.test(f.contentDocument.body.textContent), 'disclaimer');
+      truthy(JSON.parse(f.contentWindow.localStorage.getItem('movees.history')).some(function (e) { return e.key === 'anime-1'; }), 'history entry');
+      done(f);
+    });
+
+    await test('detail page: invalid, unknown and adult-style ids show a message instead of breaking', async function () {
+      var f = await open('title.html?type=anime&id=abc');
+      await until(function () { return $(f, '[data-state]'); });
+      truthy(/valid title/.test($(f, '[data-state]').textContent), 'invalid id message'); done(f);
+      f = await open('title.html?type=anime&id=999999999');
+      await until(function () { return $(f, '[data-state=empty]'); });
+      done(f);
+      f = await open('title.html?type=bogus&id=1');
+      await until(function () { return $(f, '[data-state]'); }); done(f);
+    });
+
+    await test('watchlist button toggles, persists across a reload and the watchlist page lists the title', async function () {
+      var f = await open('title.html?type=manga&id=30002');
+      await until(function () { return $$(f, 'a[role=button]').length; });
+      var btn = $$(f, 'a[role=button]')[0]; btn.click();
+      eq(btn.getAttribute('aria-pressed'), 'true', 'pressed');
+      done(f);
+      f = await open('watchlist.html');
+      await until(function () { return cards(f).length === 1; });
+      truthy(/Berserk/i.test(cards(f)[0].textContent), 'shows Berserk');
+      $$(f, '[data-movees-results] a').filter(function (a) { return /Remove/.test(a.textContent); })[0].click();
+      await until(function () { return cards(f).length === 0; });
+      done(f);
+    });
+
+    await test('library pages survive malformed storage, migrate legacy data and never execute stored text', async function () {
+      seed({ 'movees.watchlist': JSON.stringify([{ slug: 'mars', added: 1 }, { key: 'anime-5', t: 2, snap: { title: '<img src=x onerror=window.__xss=2>', poster: 'javascript:alert(1)' } }, { key: '../x' }, null, 5]),
+             'movees.history': '{{ not json' });
+      var f = await open('watchlist.html');
+      await until(function () { return cards(f).length === 2; });
+      eq(f.contentWindow.__xss, undefined, 'script ran');
+      truthy(/Mars/.test(cards(f)[0].textContent + cards(f)[1].textContent), 'legacy review migrated');
+      done(f);
+      f = await open('history.html');
+      await until(function () { return $(f, '[data-state=empty]'); });
+      done(f); clean();
+    });
+
+    await test('history: revisit dedupes, remove one, clear (confirmed) empties it', async function () {
+      var f = await open('history.html');
+      var M = f.contentWindow.Movees; var mk = function (t, i, n) { return M.model({ type: t, id: i, title: n, genres: ['G'], rating: 7 }); };
+      await until(function () { return $(f, '[data-state=empty]'); });
+      M.store.history.record(mk('movie', 1, 'A')); M.store.history.record(mk('anime', 2, 'B')); await wait(15); M.store.history.record(mk('movie', 1, 'A'));
+      await until(function () { return cards(f).length === 2; });
+      eq(cards(f)[0].querySelector('.heading-style-h5').textContent, 'A', 'revisit moves to top');
+      $$(f, '[data-movees-results] a').filter(function (a) { return /Remove from history/.test(a.textContent); })[0].click();
+      await until(function () { return cards(f).length === 1; });
+      f.contentWindow.confirm = function () { return true; }; $(f, '[data-movees-clear]').click();
+      await until(function () { return cards(f).length === 0; });
+      done(f);
+    });
+
+    await test('live page without a feed says so and lists nothing invented', async function () {
+      var f = await open('live.html');
+      await until(function () { return $(f, '[data-state]'); });
+      var cfg = f.contentWindow.MOVEES_CONFIG.live.feedUrl;
+      if (cfg) throw new Error('a feed is configured (' + cfg + '); this test expects none');
+      eq($(f, '[data-state]').dataset.state, 'empty', 'state'); eq(cards(f).length, 0, 'cards'); done(f);
+    });
+
+    await test('forms: an unconnected contact form says nothing was sent', async function () {
+      var f = await open('contact.html');
+      var cfg = f.contentWindow.MOVEES_CONFIG.forms && f.contentWindow.MOVEES_CONFIG.forms.endpoint;
+      if (cfg) throw new Error('a forms endpoint is configured; this test expects none');
+      var form = $$(f, 'form').filter(function (x) { return !x.hasAttribute('data-movees-form'); })[0];
+      form.dispatchEvent(new f.contentWindow.Event('submit', { cancelable: true, bubbles: true }));
+      await wait(100);
+      var wrap = form.closest('.w-form');
+      truthy(/not connected/.test(wrap.querySelector('.w-form-fail').textContent), 'fail text');
+      eq(f.contentWindow.getComputedStyle(wrap.querySelector('.w-form-done')).display, 'none', 'success hidden'); done(f);
+    });
+
+    await test('anime detail: a YouTube trailer loads on click only, with an honest fallback elsewhere', async function () {
+      var f = await open('title.html?type=anime&id=1');
+      await until(function () { return $(f, 'h1'); });
+      var play = $(f, 'button[aria-label^="Play video"]');
+      truthy(play, 'play button'); eq($$(f, 'iframe[src*="youtube"]').length, 0, 'no YouTube request before the click');
+      truthy(/^https:\/\/img\.youtube\.com\/vi\/[A-Za-z0-9_-]{11}\/hqdefault\.jpg$/.test($(f, 'img[src*="img.youtube.com"]').src), 'thumbnail url');
+      play.click();
+      truthy(/^https:\/\/www\.youtube\.com\/embed\/[A-Za-z0-9_-]{11}/.test($(f, 'iframe').src), 'embed url');
+      done(f);
+    });
+
+    await test('schedule page (live TVmaze): lists episodes, shows more, switches to web schedule, ignores bad parameters', async function () {
+      var f = await open('schedule.html?date=nonsense&country=ZZ&kind=bogus');
+      await until(function () { return cards(f).length > 0; });
+      eq($(f, '[data-f=country]').value, 'US', 'country fallback'); eq($(f, '[data-f=kind]').value, 'country', 'kind fallback');
+      truthy(/^\d{4}-\d{2}-\d{2}$/.test($(f, '[data-f=date]').value), 'date fallback');
+      truthy($$(f, '[data-movees-results] a[target]').every(function (a) { return /^https:\/\/www\.tvmaze\.com\//.test(a.href) && a.rel === 'noopener noreferrer'; }), 'links');
+      var n = cards(f).length, more = $(f, '[data-movees-more] a');
+      if (more) { more.click(); truthy(cards(f).length > n, 'show more appends'); }
+      var k = $(f, '[data-f=kind]'); k.value = 'web'; k.dispatchEvent(new f.contentWindow.Event('change', { bubbles: true }));
+      await until(function () { return f.contentWindow.location.search.indexOf('kind=web') > -1 && cards(f).length > 0; });
+      done(f);
+    });
+
+    await test('person and community pages without their services explain what is missing', async function () {
+      var cfg;
+      var f = await open('person.html?id=abc');
+      await until(function () { return $(f, '[data-state]'); });
+      truthy(/valid person/.test($(f, '[data-state]').textContent), 'invalid id'); cfg = f.contentWindow.MOVEES_CONFIG; done(f);
+      if (cfg.tmdb.proxyUrl || cfg.tmdb.apiKey || cfg.tmdb.accessToken) return;
+      f = await open('person.html?id=6384');
+      await until(function () { return $(f, '[data-state]'); });
+      truthy(/not available yet/.test($(f, '[data-state]').textContent), 'unconfigured person'); done(f);
+      f = await open('community.html');
+      await until(function () { return $(f, '[data-state]') && $(f, '[data-state]').dataset.state !== 'loading'; });
+      truthy(/needs the Movees server/.test($(f, '[data-state]').textContent), 'unconfigured community'); done(f);
+    });
+
+    await test('music, trailers and people pages explain what is missing when their services are not connected', async function () {
+      var f = await open('music.html');
+      if (f.contentWindow.MOVEES_CONFIG.tmdb.proxyUrl) throw new Error('a proxy is configured; this test expects none');
+      await until(function () { return $(f, '[data-state]'); });
+      truthy(/needs the Movees server/.test($(f, '[data-state]').textContent), 'music'); done(f);
+      f = await open('videos.html');
+      await until(function () { return $(f, '[data-state]'); });
+      truthy(/not available yet/.test($(f, '[data-state]').textContent), 'videos'); done(f);
+      f = await open('people.html');
+      await until(function () { return $(f, '[data-state]') && $(f, '[data-state]').dataset.state !== 'loading'; });
+      truthy(/not available yet/.test($(f, '[data-state]').textContent), 'people'); done(f);
+    });
+
+    await test('TVmaze show page and search (live TVmaze): details, cast, episodes by season, search, unknown and invalid ids', async function () {
+      var f = await open('show.html?id=169');
+      await until(function () { return $(f, 'h1'); });
+      eq($(f, 'h1').textContent, 'Breaking Bad', 'title');
+      var heads = $$(f, '.w-richtext h2').map(function (h) { return h.textContent; });
+      ['Summary', 'Details', 'Cast', 'Episodes'].forEach(function (h) { truthy(heads.indexOf(h) > -1, 'section ' + h); });
+      var sel = $(f, '#show-season'); truthy(sel.options.length >= 5, 'seasons');
+      sel.value = '1'; sel.dispatchEvent(new f.contentWindow.Event('change', { bubbles: true }));
+      truthy(/Pilot/.test($$(f, '.w-richtext ul')[$$(f, '.w-richtext ul').length - 1].textContent), 'season 1 lists the pilot');
+      done(f);
+      f = await open('show.html?id=abc'); await until(function () { return $(f, '[data-state]'); });
+      truthy(/valid show/.test($(f, '[data-state]').textContent)); done(f);
+      f = await open('show.html?id=99999999'); await until(function () { return $(f, '[data-state]') && $(f, '[data-state]').dataset.state !== 'loading'; });
+      eq($(f, '[data-state]').textContent, 'That show could not be found on TVmaze.'); done(f);
+      f = await open('schedule.html');
+      await until(function () { return $(f, '[data-f=tvq]'); });
+      $(f, '[data-f=tvq]').value = 'breaking bad';
+      $(f, '[data-movees-tvsearch] form').dispatchEvent(new f.contentWindow.Event('submit', { cancelable: true, bubbles: true }));
+      await until(function () { return $$(f, '[data-movees-tvsearch] [role=listitem]').length > 0; });
+      truthy($$(f, '[data-movees-tvsearch] a').some(function (a) { return /^show\.html\?id=\d+$/.test(a.getAttribute('href')); }), 'internal show links');
+      $(f, '[data-f=tvq]').value = 'zzzzqqqxxx not a show';
+      $(f, '[data-movees-tvsearch] form').dispatchEvent(new f.contentWindow.Event('submit', { cancelable: true, bubbles: true }));
+      await until(function () { var s = $(f, '[data-movees-tvsearch] [data-state=empty]'); return s; });
+      done(f);
+    });
+
+    await test('layout: no horizontal overflow at 375, 768, 1024 and 1440 px on key pages', async function () {
+      var pages = ['show.html?id=169', 'music.html', 'videos.html', 'people.html', 'schedule.html', 'community.html', 'person.html?id=1', 'index.html', 'reviews.html', 'search.html?q=bebop', 'browse.html', 'anime.html', 'title.html?type=anime&id=1', 'watchlist.html', 'history.html', 'live.html', 'legal.html', 'contact.html', 'review/mars.html'];
+      var bad = [];
+      for (var w of [375, 768, 1024, 1440]) {
+        for (var p of pages) {
+          var f = await open(p, w); await wait(1800);
+          var el = f.contentDocument.documentElement;
+          if (el.scrollWidth > w) bad.push(p + '@' + w + ' (' + el.scrollWidth + 'px)');
+          done(f);
+        }
+      }
+      eq(bad.length, 0, 'overflowing pages: ' + bad.join(', '));
+    });
+
+    ['movees.watchlist', 'movees.history'].forEach(function (k, i) { var v = i ? saved.h : saved.w; if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); });
+    var s = document.getElementById('summary');
+    s.className = results.fail ? 'fail' : 'ok';
+    s.textContent = results.fail ? results.fail + ' failed, ' + results.pass + ' passed' : 'All ' + results.pass + ' browser tests passed';
+    window.__e2e = { pass: results.pass, fail: results.fail, done: true };
+  }
+  run();
+})();
+</script>
+</body>
+</html>
