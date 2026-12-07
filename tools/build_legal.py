@@ -14,7 +14,7 @@ EFFECTIVE = '7 December 2026'
 OWNER = 'Movees'                      # legal name of the person or company that runs the site
 CONTACT_EMAIL = 'contact@movees.co.ke'  # support, privacy, copyright
 INFO_EMAIL = 'info@movees.co.ke'        # general enquiries
-GOVERNING_LAW = 'the country in which the operator of Movees is established'
+GOVERNING_LAW = 'the Republic of Kenya'
 
 def contact():
     if CONTACT_EMAIL:
