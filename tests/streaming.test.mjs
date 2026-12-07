@@ -491,3 +491,45 @@ test('progress positions: stored per episode, kept for the same episode, reset f
   P.setPosition('tv-1396', 1, 2, 1480, 1500); assert.equal(P.get('tv-1396').done, true, 'passing 95% marks it watched');
   P.open(show, { season: 1, episode: 3 }); assert.equal(P.get('tv-1396').pos, 0);
 });
+
+
+// ---- third-party adapter contract tests (offline; no provider requests) -------------------------------
+test('all ten third-party adapters build deterministic HTTPS movie and TV URLs for validated identifiers', () => {
+  const { M } = loadMovees({ config: cfg(), files: ['core', 'api', 'playback'] });
+  const P = M.playback;
+  const cases = [
+    ['vidlink', 'https://vidlink.pro', '/movie/603?primaryColor=84b975&secondaryColor=18181b', '/tv/1396/2/5?primaryColor=84b975&secondaryColor=18181b'],
+    ['vidy', 'https://vidy.st', '/movie/603?color=84b975', '/tv/1396/2/5?color=84b975'],
+    ['vidsrc-cc', 'https://vidsrc.cc', '/v2/embed/movie/603', '/v2/embed/tv/1396/2/5'],
+    ['vidsrc-xyz', 'https://vidsrc.xyz', '/embed/movie?tmdb=603', '/embed/tv?tmdb=1396&season=2&episode=5'],
+    ['embedsu', 'https://embed.su', '/embed/movie/603', '/embed/tv/1396/2/5'],
+    ['autoembed', 'https://player.autoembed.cc', '/embed/movie/603', '/embed/tv/1396/2/5'],
+    ['multiembed', 'https://multiembed.mov', '/?video_id=603&tmdb=1', '/?video_id=1396&tmdb=1&s=2&e=5'],
+    ['moviesapi', 'https://moviesapi.club', '/movie/603', '/tv/1396-2-5'],
+    ['smashystream', 'https://embed.smashystream.com', '/playere.php?tmdb=603', '/playere.php?tmdb=1396&season=2&episode=5'],
+    ['twoembed', 'https://www.2embed.cc', '/embed/603', '/embedtv/1396&s=2&e=5']
+  ];
+  assert.equal(P.PROVIDERS.length, 10);
+  for (const [id, origin, moviePath, tvPath] of cases) {
+    assert.equal(P.movieUrl(id, '603'), origin + moviePath, id + ' movie URL');
+    assert.equal(P.tvUrl(id, '1396', 2, 5), origin + tvPath, id + ' TV URL');
+    assert.equal(new URL(P.movieUrl(id, '603')).protocol, 'https:');
+    assert.equal(new URL(P.movieUrl(id, '603')).origin, origin);
+    assert.equal(new URL(P.tvUrl(id, '1396', 2, 5)).origin, origin);
+    for (const bad of ['0', '-1', '603x', '1;drop', '1234567890']) {
+      assert.equal(P.movieUrl(id, bad), '', id + ' rejects invalid TMDB id ' + bad);
+      assert.equal(P.tvUrl(id, bad, 2, 5), '', id + ' rejects invalid TV TMDB id ' + bad);
+    }
+    for (const [season, episode] of [[-1, 1], [100, 1], [1, 0], [1, -1], [1, 10000], ['1x', 1], [1, '2x']]) {
+      assert.equal(P.tvUrl(id, '1396', season, episode), '', id + ' rejects invalid season/episode');
+    }
+  }
+});
+
+test('third-party adapter generation is separate from authorization and never enables a provider', () => {
+  const { M } = loadMovees({ config: cfg(), files: ['core', 'api', 'playback'] });
+  assert.equal(M.playback.PROVIDERS.every((p) => p.verification === 'unverified' && p.status === 'disabled'), true);
+  assert.deepEqual(M.playback.available(), []);
+  assert.equal(M.playback.movieUrl('playimdb', '603'), '', 'no undocumented PlayIMDb URL is fabricated');
+  assert.equal(M.playback.tvUrl('unknown', '1396', 1, 1), '');
+});
