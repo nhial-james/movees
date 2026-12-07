@@ -12,12 +12,14 @@ import os, re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EFFECTIVE = '7 December 2026'
 OWNER = 'Movees'                      # legal name of the person or company that runs the site
-CONTACT_EMAIL = ''                    # e.g. 'hello@your-domain'; empty = contact page only
+CONTACT_EMAIL = 'contact@movees.co.ke'  # support, privacy, copyright
+INFO_EMAIL = 'info@movees.co.ke'        # general enquiries
 GOVERNING_LAW = 'the country in which the operator of Movees is established'
 
 def contact():
     if CONTACT_EMAIL:
-        return 'by email at <a href="mailto:%s">%s</a> or through our <a href="contact.html">contact page</a>' % (CONTACT_EMAIL, CONTACT_EMAIL)
+        return ('by email at <a href="mailto:%s">%s</a> (or <a href="mailto:%s">%s</a> for general enquiries), or through our <a href="contact.html">contact page</a>'
+                % (CONTACT_EMAIL, CONTACT_EMAIL, INFO_EMAIL, INFO_EMAIL))
     return 'through our <a href="contact.html">contact page</a>'
 
 def sec(n, title):
