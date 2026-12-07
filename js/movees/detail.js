@@ -177,11 +177,24 @@
       f.addEventListener('load', function () { size(); setTimeout(function () { f.classList.add('is-playing'); }, 1200); });
       function cmd(func) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: func, args: [] }), 'https://www.youtube-nocookie.com'); } catch (e) { /* ignore */ } }
       var muted = true;
-      var sound = h('button', { type: 'button', class: 'mv-sound-btn', 'aria-pressed': 'false', 'aria-label': 'Turn trailer sound on', text: '🔇' });
+      // Speaker icon drawn as inline SVG (no innerHTML): body + cone, then either sound waves or a cross.
+      var NS = 'http://www.w3.org/2000/svg';
+      function svgEl(tag, attrs) { var e = document.createElementNS(NS, tag); Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); }); return e; }
+      function icon(on) {
+        var svg = svgEl('svg', { viewBox: '0 0 24 24', width: '20', height: '20', 'aria-hidden': 'true', focusable: 'false' });
+        svg.appendChild(svgEl('path', { d: 'M3 9.5h3.6L11.5 5v14l-4.9-4.5H3z', fill: 'currentColor' }));
+        var g = svgEl('g', { fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' });
+        if (on) { g.appendChild(svgEl('path', { d: 'M15 9.2a4 4 0 0 1 0 5.6' })); g.appendChild(svgEl('path', { d: 'M17.8 6.6a7.6 7.6 0 0 1 0 10.8' })); }
+        else { g.appendChild(svgEl('path', { d: 'M15.5 9.5l5 5' })); g.appendChild(svgEl('path', { d: 'M20.5 9.5l-5 5' })); }
+        svg.appendChild(g);
+        return svg;
+      }
+      var sound = h('button', { type: 'button', class: 'mv-sound-btn', 'aria-pressed': 'false', 'aria-label': 'Turn trailer sound on', title: 'Sound on' }, [icon(false)]);
       sound.addEventListener('click', function () {
         muted = !muted;
         cmd(muted ? 'mute' : 'unMute'); if (!muted) cmd('playVideo');
-        sound.textContent = muted ? '🔇' : '🔊';
+        M.clear(sound); sound.appendChild(icon(!muted)); sound.title = muted ? 'Sound on' : 'Sound off';
+        sound.classList.toggle('is-on', !muted);
         sound.setAttribute('aria-pressed', muted ? 'false' : 'true');
         sound.setAttribute('aria-label', muted ? 'Turn trailer sound on' : 'Turn trailer sound off');
       });

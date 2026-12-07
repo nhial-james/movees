@@ -6950,3 +6950,34 @@ button.mv-chip { cursor: pointer; }
 .mv-sound-btn:hover, .mv-sound-btn:focus-visible { background: var(--color--gold); border-color: var(--color--gold); }
 .mv-sound-btn.is-floating { position: absolute; z-index: 3; right: 1.5rem; bottom: 1.5rem; }
 .mv-sound-btn { flex: 0 0 auto; align-self: center; }
+
+/* ---- Responsive fixes ---- */
+/* Title and person pages put all content in one child of the template's two-column grid: let it use the full width. */
+.blog-post-content-component > :only-child { grid-column: 1 / -1; min-width: 0; }
+.blog-post-content-component > * { min-width: 0; }
+@media screen and (min-width: 992px) {
+  .blog-post-content-component > :only-child .w-richtext > div > ul { columns: 2; column-gap: 3rem; }
+  .blog-post-content-component > :only-child .w-richtext > div > ul > li { break-inside: avoid; }
+}
+.w-richtext img, .w-richtext iframe, .w-richtext video { max-width: 100%; }
+.w-richtext a, .w-richtext li, .w-richtext p { overflow-wrap: anywhere; }
+/* Sound button in the Movees style: gold ring, dark fill, gold icon; solid gold when sound is on. */
+.mv-sound-btn { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border-radius: 50%; border: 2px solid var(--color--gold); background: rgba(0,0,0,.55); color: var(--color--gold); font-size: 0; cursor: pointer; transition: background .2s, color .2s, transform .2s; }
+.mv-sound-btn:hover, .mv-sound-btn:focus-visible { background: var(--color--gold); color: #000; transform: scale(1.06); }
+.mv-sound-btn.is-on { background: var(--color--gold); color: #000; }
+.mv-sound-btn.is-on:hover, .mv-sound-btn.is-on:focus-visible { background: #000; color: var(--color--gold); }
+/* Phones: slimmer content card padding, a smaller header poster, and buttons that never wrap awkwardly. */
+@media screen and (max-width: 767px) {
+  .blog-post-content-component { padding: 1.5rem 1.25rem; }
+  .review-header-content .layout-lightbox { width: 11rem; max-width: 55%; margin-left: 0; }
+  .w-richtext .button { white-space: nowrap; }
+}
+@media screen and (min-width: 768px) and (max-width: 991px) {
+  .blog-post-content-component { padding: 2rem; }
+  .review-header-content .layout-lightbox { width: 13rem; }
+}
+/* Reviews / genre filter: wrap the genre links instead of cutting them off on narrow screens. */
+@media screen and (max-width: 991px) {
+  .filter-collection-list-wrapper { flex-wrap: wrap; min-width: 0; }
+  .filter-collection-list { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; grid-template-columns: none; }
+}
